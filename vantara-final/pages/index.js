@@ -144,41 +144,68 @@ function AIChatbot({ data, queries, channels, ga4ov, sitemaps, striking }) {
     const avgPos = queries.length ? (queries.reduce((s, r) => s + r.position, 0) / queries.length).toFixed(1) : 0
     const strikingCount = striking.length
     const smErrors = sitemaps.filter(s => s.errors > 0).length
+    const noData = queries.length === 0
 
-    if (lower.includes('drop') || lower.includes('traffic drop') || lower.includes('why')) {
+    if (noData) return 'No GSC data loaded yet. Connect your Google account in Settings, then select a property from the sidebar.'
+
+    // Top keywords
+    const top3 = queries.slice(0, 3).map(r => `"${r.query}" (pos ${r.position}, ${r.clicks} clicks)`).join(', ')
+    // Low CTR high impression keywords
+    const lowCTR = queries.filter(r => r.impressions > 100 && r.ctr < 2).slice(0, 3)
+    // Best performing
+    const topClick = queries[0]
+
+    if (lower.includes('top keyword') || lower.includes('best keyword') || lower.includes('top 3') || lower.includes('top query')) {
+      return `Your top keywords are: ${top3}. ${topClick ? `"${topClick.query}" drives the most clicks at ${topClick.clicks} clicks from position ${topClick.position}.` : ''}`
+    }
+
+    if (lower.includes('impression') || lower.includes('visibility')) {
+      return `Total impressions: ${fmt(totalImpr)} across ${queries.length} keywords. Average position is ${avgPos}. ${totalImpr > 0 && parseFloat(avgCTR) < 3 ? `You're getting good visibility but only converting ${avgCTR}% of impressions to clicks — your titles and descriptions need attention.` : 'Your click-through rate looks healthy relative to impressions.'}`
+    }
+
+    if (lower.includes('low ctr') || lower.includes('ctr') || lower.includes('click through') || lower.includes('title')) {
+      if (lowCTR.length > 0) return `${lowCTR.length} keywords have over 100 impressions but under 2% CTR: ${lowCTR.map(r => `"${r.query}" (${r.impressions} impr, ${r.ctr}% CTR, pos ${r.position})`).join('; ')}. These are your fastest CTR wins — rewrite the title tags on the pages ranking for them.`
+      return `Average CTR is ${avgCTR}%. ${parseFloat(avgCTR) < 3 ? 'Below 3% is worth improving. Click any keyword in the GSC tab to see which page ranks, then update that page\'s title tag.' : 'That\'s healthy. Focus on moving position 4–15 keywords into the top 3 to compound it.'}`
+    }
+
+    if (lower.includes('striking') || lower.includes('quick win') || lower.includes('position 4') || lower.includes('page 1')) {
+      if (strikingCount === 0) return `No keywords currently in positions 4–15. Most traffic is either in top 3 or beyond page 2. Check the Overview tab for a full breakdown.`
+      const examples = striking.slice(0, 3).map(r => `"${r.query}" at position ${r.position} (${r.impressions} impressions)`).join(', ')
+      return `${strikingCount} keywords in striking distance (positions 4–15): ${examples}. These already rank — a content refresh or stronger title tag can push them into top 3 without needing new backlinks.`
+    }
+
+    if (lower.includes('drop') || lower.includes('fell') || lower.includes('why') || lower.includes('traffic')) {
       const issues = []
-      if (parseFloat(avgCTR) < 2) issues.push(`your average CTR is ${avgCTR}% which is below the 2% benchmark — your title tags and meta descriptions likely need work`)
-      if (parseFloat(avgPos) > 20) issues.push(`your average position is ${avgPos} — most of your content is beyond page 2 and not getting impressions`)
-      if (smErrors > 0) issues.push(`${smErrors} sitemap error${smErrors > 1 ? 's' : ''} detected — Google may not be crawling all your pages`)
-      if (issues.length === 0) return `I don't see an obvious traffic drop from the current data. Total clicks: ${fmt(totalClicks)}, impressions: ${fmt(totalImpr)}, average position: ${avgPos}. If you're comparing to a previous period, connect a longer date range to spot trends.`
-      return `A few things stand out: ${issues.join('; ')}. I'd start with the CTR issue as it's the quickest win.`
-    }
-
-    if (lower.includes('focus') || lower.includes('priority') || lower.includes('what should')) {
-      if (strikingCount > 0) return `Your best quick wins are the ${strikingCount} keywords sitting in positions 4 to 15. These already get impressions but aren't in the top 3 yet. A content update or stronger title tag on those pages could move them up without needing new backlinks.`
-      return `With ${fmt(totalClicks)} clicks and an average position of ${avgPos}, I'd focus on improving CTR first. Your average is ${avgCTR}% — rewriting title tags to be more specific and benefit-led typically lifts this by 20 to 40%.`
-    }
-
-    if (lower.includes('ctr') || lower.includes('click through')) {
-      return `Your average CTR is ${avgCTR}%. ${parseFloat(avgCTR) < 2 ? 'This is below the 2% benchmark for most niches. The fix is usually rewriting title tags to match what searchers actually want to click — specific, benefit-led, not keyword-stuffed.' : 'This is healthy. To push it higher, look at your top impression pages and test more compelling titles.'}`
+      if (parseFloat(avgCTR) < 2) issues.push(`CTR is ${avgCTR}% (below 2% benchmark)`)
+      if (parseFloat(avgPos) > 20) issues.push(`average position is ${avgPos} — most content is on page 2+`)
+      if (smErrors > 0) issues.push(`${smErrors} sitemap error${smErrors > 1 ? 's' : ''} could be blocking crawling`)
+      if (issues.length === 0) return `No obvious issues in the current data. ${fmt(totalClicks)} clicks, ${fmt(totalImpr)} impressions, average position ${avgPos}. Try switching to 90 days to see if there's a longer trend.`
+      return `Possible reasons: ${issues.join('; ')}. The most actionable fix is usually CTR — start with the keywords that have high impressions but low clicks.`
     }
 
     if (lower.includes('sitemap')) {
-      if (smErrors > 0) return `You have ${smErrors} sitemap error${smErrors > 1 ? 's' : ''}. This means Google is struggling to discover some of your pages. Go to the Sitemaps tab to see which URLs are affected — usually it's an old sitemap URL that no longer exists or returns the wrong content type.`
-      return `Your sitemaps look clean. ${sitemaps.length} submitted, no errors flagged.`
+      if (smErrors > 0) return `${smErrors} sitemap error${smErrors > 1 ? 's' : ''} found. Check the Sitemaps tab for the specific URLs — common causes are expired sitemap paths or pages returning wrong status codes.`
+      if (sitemaps.length === 0) return 'No sitemaps loaded yet. Select a GSC property in the sidebar.'
+      return `${sitemaps.length} sitemap${sitemaps.length > 1 ? 's' : ''} submitted, all clean — no errors flagged.`
     }
 
-    if (lower.includes('position') || lower.includes('rank')) {
-      return `Your average position is ${avgPos}. ${strikingCount} keywords are in positions 4 to 15 — these are your biggest ranking opportunities. They already show up in search results but aren't getting many clicks yet. A focused content update on those pages is usually enough to push them into the top 3.`
-    }
-
-    if (lower.includes('channel') || lower.includes('source') || lower.includes('traffic source')) {
-      if (channels.length === 0) return `No GA4 channel data loaded yet. Connect GA4 in Settings to see where your traffic comes from.`
+    if (lower.includes('channel') || lower.includes('source') || lower.includes('organic') || lower.includes('ga4')) {
+      if (channels.length === 0) return 'No GA4 data loaded. Connect GA4 in Settings — it uses the same Google login as GSC.'
       const top = channels[0]
-      return `Your top traffic source is ${top?.channel} with ${fmt(top?.sessions)} sessions. ${channels.length > 1 ? `After that it's ${channels[1]?.channel} with ${fmt(channels[1]?.sessions)} sessions.` : ''} ${ga4ov.bounceRate > 0.6 ? `Your bounce rate is ${fmtp(ga4ov.bounceRate)} which is high — worth checking if the traffic matches the page content.` : ''}`
+      const organic = channels.find(c => c.channel?.toLowerCase().includes('organic'))
+      return `Top channel: ${top?.channel} with ${fmt(top?.sessions)} sessions. ${organic ? `Organic search brings ${fmt(organic.sessions)} sessions.` : ''} ${ga4ov.bounceRate > 0.6 ? `Bounce rate is ${fmtp(ga4ov.bounceRate)} — above 60% suggests some landing pages don't match search intent.` : `Bounce rate is ${fmtp(ga4ov.bounceRate)} — looking healthy.`}`
     }
 
-    return `I can see ${fmt(totalClicks)} clicks, ${fmt(totalImpr)} impressions, and ${strikingCount} keywords in striking distance. Ask me something specific like "what should I fix first?" or "why is my CTR low?" and I'll dig into the data.`
+    if (lower.includes('fix') || lower.includes('focus') || lower.includes('priority') || lower.includes('what should') || lower.includes('recommend')) {
+      const fixes = []
+      if (strikingCount > 0) fixes.push(`update content on your ${strikingCount} striking-distance keywords (positions 4–15) — biggest ranking upside with least effort`)
+      if (lowCTR.length > 0) fixes.push(`rewrite title tags for ${lowCTR.length} keywords with high impressions but under 2% CTR`)
+      if (smErrors > 0) fixes.push(`fix ${smErrors} sitemap error${smErrors > 1 ? 's' : ''}`)
+      if (fixes.length === 0) return `Things look solid. ${fmt(totalClicks)} clicks at ${avgCTR}% CTR, position ${avgPos}. Focus on building content around your top impression keywords to compound growth.`
+      return `Top priorities: 1) ${fixes.join('. 2) ')}.`
+    }
+
+    return `Current data: ${fmt(totalClicks)} clicks, ${fmt(totalImpr)} impressions, ${avgCTR}% CTR, average position ${avgPos}, ${strikingCount} keywords in striking distance. Ask about specific topics: "top keywords", "low CTR", "quick wins", "why is traffic down", "sitemap errors", or "what should I fix".`
   }
 
   function send() {
@@ -248,6 +275,8 @@ export default function Dashboard() {
   const [data, setData] = useState({})
   const [loading, setLoading] = useState(false)
   const [drill, setDrill] = useState(null)
+  const [drillPages, setDrillPages] = useState([])
+  const [drillLoading, setDrillLoading] = useState(false)
   const [countdown, setCountdown] = useState(180)
   const timer = useRef()
 
@@ -312,6 +341,19 @@ export default function Dashboard() {
   const avgCTR = totalImpr ? (totalClicks / totalImpr * 100).toFixed(2) + '%' : '—'
   const avgPos = queries.length ? (queries.reduce((s, r) => s + r.position, 0) / queries.length).toFixed(1) : '—'
   const mins = Math.floor(countdown / 60), secs = countdown % 60
+
+  async function openKeywordDrill(r) {
+    setDrill({ type: 'kw', data: r })
+    setDrillPages([])
+    if (!gscSite || !session) return
+    setDrillLoading(true)
+    try {
+      const res = await fetch(`/api/gsc?site=${encodeURIComponent(gscSite)}&days=${days}&type=keyword_pages&query=${encodeURIComponent(r.query)}`)
+      const d = await res.json()
+      setDrillPages(d.pages || [])
+    } catch(e) { setDrillPages([]) }
+    setDrillLoading(false)
+  }
 
   if (!agencyAuthed) return <AgencyLogin onSuccess={() => setAgencyAuthed(true)} />
 
@@ -497,7 +539,7 @@ export default function Dashboard() {
               {queries.length === 0
                 ? <Empty msg={loading ? 'Loading...' : session ? 'Select a GSC property above' : 'Connect Google in Settings to load data'} />
                 : queries.slice(0, 8).map((r, i) => (
-                  <div key={i} onClick={() => setDrill({ type: 'kw', data: r })} style={{ padding: '10px 16px', borderBottom: `1px solid ${C.bd}`, display: 'flex', alignItems: 'center', gap: 10, cursor: 'pointer' }}
+                  <div key={i} onClick={() => openKeywordDrill(r)} style={{ padding: '10px 16px', borderBottom: `1px solid ${C.bd}`, display: 'flex', alignItems: 'center', gap: 10, cursor: 'pointer' }}
                     onMouseOver={e => e.currentTarget.style.background = C.sf2} onMouseOut={e => e.currentTarget.style.background = ''}>
                     <span style={{ fontSize: 11, color: C.mu, width: 18, flexShrink: 0 }}>{i + 1}</span>
                     <div style={{ flex: 1, minWidth: 0 }}>
@@ -567,7 +609,7 @@ export default function Dashboard() {
             </div>
             <Card title={gscTab.charAt(0).toUpperCase() + gscTab.slice(1)}>
               <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-                {gscTab === 'queries' && <><TH cols={['Query', 'Clicks', 'Impressions', 'CTR', 'Position']} /><tbody>{queries.map((r, i) => <tr key={i} onClick={() => setDrill({ type: 'kw', data: r })} style={{ cursor: 'pointer' }}>
+                {gscTab === 'queries' && <><TH cols={['Query', 'Clicks', 'Impressions', 'CTR', 'Position']} /><tbody>{queries.map((r, i) => <tr key={i} onClick={() => openKeywordDrill(r)} style={{ cursor: 'pointer' }}>
                   <td style={{ padding: '10px 16px' }}><div style={{ fontWeight: 500 }}>{r.query}</div></td>
                   <td style={{ padding: '10px 16px', textAlign: 'right' }}><Bar val={r.clicks} max={Math.max(...queries.map(x => x.clicks), 1)} color={C.ac} /></td>
                   <td style={{ padding: '10px 16px', textAlign: 'right' }}><Bar val={r.impressions} max={Math.max(...queries.map(x => x.impressions), 1)} color={C.pu} /></td>
@@ -668,21 +710,27 @@ export default function Dashboard() {
               </div>
             ))}
           </div>
-          <div style={{ padding: '14px 22px 8px', fontSize: 12, fontWeight: 600, color: C.tx, borderBottom: `1px solid ${C.bd}`, background: '#FAFAF9' }}>Pages ranking for this keyword</div>
+          <div style={{ padding: '14px 22px 8px', fontSize: 12, fontWeight: 600, color: C.tx, borderBottom: `1px solid ${C.bd}`, background: '#FAFAF9', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+            <span>Pages ranking for this keyword</span>
+            {drillLoading && <span style={{ fontSize: 11, color: C.mu, fontWeight: 400 }}>Loading...</span>}
+          </div>
           <div style={{ flex: 1, overflowY: 'auto' }}>
-            {(drill.data.pages || []).length > 0
-              ? (drill.data.pages || []).map((p, i) => (
+            {drillLoading
+              ? <div style={{ padding: '32px 22px', textAlign: 'center', color: C.mu, fontSize: 13 }}>Fetching page data...</div>
+              : drillPages.length > 0
+              ? drillPages.map((p, i) => (
                 <div key={i} style={{ padding: '14px 22px', borderBottom: `1px solid ${C.bd}` }}>
-                  <div style={{ fontSize: 13, color: C.ac, fontWeight: 500, marginBottom: 10, wordBreak: 'break-all' }}>{p.url}</div>
+                  <div style={{ fontSize: 12, color: C.ac, fontWeight: 500, marginBottom: 10, wordBreak: 'break-all', lineHeight: 1.4 }}>{p.url}</div>
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', gap: 8 }}>
                     {[['Clicks', fmt(p.clicks)], ['Impressions', fmt(p.impressions)], ['CTR', p.ctr + '%'], ['Position', String(p.position)]].map(([l, v]) => (
                       <div key={l}><div style={{ fontSize: 11, color: C.mu }}>{l}</div><div style={{ fontSize: 14, fontWeight: 600, color: C.tx, marginTop: 2 }}>{v}</div></div>
                     ))}
                   </div>
+                  {p.position >= 4 && p.position <= 15 && <div style={{ marginTop: 8, fontSize: 11, color: C.yl }}>Striking distance — a content update could reach top 3</div>}
                 </div>
               ))
-              : <div style={{ padding: '24px 22px', color: C.mu, fontSize: 13, lineHeight: 1.6 }}>
-                  Page-level breakdown for this keyword loads when you use the GSC Performance tab and click a query there. The API fetches page data per query on demand.
+              : <div style={{ padding: '28px 22px', color: C.mu, fontSize: 13 }}>
+                  {session ? 'No page data found for this keyword in the selected date range.' : 'Connect Google in Settings to see page-level data.'}
                 </div>
             }
           </div>
