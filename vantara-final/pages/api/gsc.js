@@ -24,9 +24,15 @@ export default async function handler(req, res) {
     const dim = { queries: ['query'], pages: ['page'], countries: ['country'], devices: ['device'] }
     if (dim[type]) {
       const rows = await getGSCData(session.accessToken, site, start, end, dim[type])
-      const key2 = Object.keys(dim[type] === dim.queries ? { query: 1 } : dim[type] === dim.pages ? { url: 1 } : dim[type] === dim.countries ? { country: 1 } : { device: 1 })[0]
       const mapKey = { queries: 'query', pages: 'url', countries: 'country', devices: 'device' }[type]
       data[type] = rows.map(r => ({ [mapKey]: r.keys[0], clicks: r.clicks, impressions: r.impressions, ctr: +(r.ctr*100).toFixed(2), position: +r.position.toFixed(1) }))
+    }
+    // keyword → page mapping: fetch query+page together, group by query
+    if (type === 'keyword_pages') {
+      const { query } = req.query
+      if (!query) return res.status(400).json({ error: 'query param required' })
+      const rows = await getGSCData(session.accessToken, site, start, end, ['query', 'page'], query)
+      data.pages = rows.map(r => ({ url: r.keys[1], clicks: r.clicks, impressions: r.impressions, ctr: +(r.ctr*100).toFixed(2), position: +r.position.toFixed(1) }))
     }
     if (type === 'sitemaps') {
       const sm = await getGSCSitemaps(session.accessToken, site)
