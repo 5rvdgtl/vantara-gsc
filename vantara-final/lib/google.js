@@ -12,12 +12,13 @@ export async function listGSCSites(token) {
   return (res.data.siteEntry || []).map(s => ({ url: s.siteUrl }))
 }
 
-export async function getGSCData(token, siteUrl, startDate, endDate, dimensions) {
+export async function getGSCData(token, siteUrl, startDate, endDate, dimensions, queryFilter = null) {
   const wm = google.webmasters({ version: 'v3', auth: auth(token) })
-  const res = await wm.searchanalytics.query({
-    siteUrl,
-    requestBody: { startDate, endDate, dimensions, rowLimit: 500 },
-  })
+  const body = { startDate, endDate, dimensions, rowLimit: 500 }
+  if (queryFilter) {
+    body.dimensionFilterGroups = [{ filters: [{ dimension: 'query', operator: 'equals', expression: queryFilter }] }]
+  }
+  const res = await wm.searchanalytics.query({ siteUrl, requestBody: body })
   return res.data.rows || []
 }
 
